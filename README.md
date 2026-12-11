@@ -18,6 +18,14 @@ fn main() -> u32
 	let_mut string = String::from("Hello, world!");
 	let_mut Str = "Hello, world!"to_string;
 
+	let good_result = Ok<i32, i32>(10);
+	let bad_result = Err<i32, i32>(10);
+	let good_result2 = good_result.map([](i32 a) { return a + 1; });
+	let bad_result2 = bad_result.map_err([](i32 a) { return a - 1; });
+
+	println("{}", good_result2 == Ok<i32, i32>(11));
+	println("{}", bad_result2 == Err<i32, i32>(9));
+
 	println("Hello, rust! (???)");
 }
 ```

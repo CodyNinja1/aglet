@@ -715,6 +715,16 @@ public:
 		_Elems = _List.size();
 	}
 
+	String(str _String)
+	{
+		Resize(strlen(_String));
+		for (size_t Idx = 0; Idx < strlen(_String); Idx++)
+		{
+			_Begin[Idx] = _String[Idx];
+		}
+		_Elems = strlen(_String);
+	}
+
 	String(const String& Other)
 	{
 		if (Other._Elems > 0)
@@ -818,7 +828,7 @@ public:
 
 	static String from(str s)
 	{
-
+		return String(s);
 	}
 
 	__iterator begin() { return __iterator(_Begin); }
@@ -866,7 +876,8 @@ public:
 
 #pragma warning(push)
 #pragma warning(disable : 4455)
-static String operator"" to_string(const char* const s, size_t)
+static String operator"" to_string(str s, size_t)
 {
+	return String::from(s);
 }
 #pragma warning(pop)

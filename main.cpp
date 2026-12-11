@@ -9,6 +9,8 @@ fn main() -> u32
 	let b = Vec<u128>::from({ 5, 6, 7 });
 	// b.push(8);
 
+	let_mut string = String::from("Hello, world!");
+	let_mut Str = "Hello, world!"to_string;
+
 	println("Hello, rust! (???)");
-	println("{}, {}", a, a[0]);
 }

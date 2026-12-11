@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string>
 #include <functional>
+#include <iostream>
 
 #define AGLET_STRINGIFY(v) #v
 #define AGLET_TOSTRING(v) AGLET_STRINGIFY(v)
@@ -32,9 +33,9 @@ using str = const char* const;
 
 #define let const auto
 #define let_mut auto
-#define mut mutable
 #define fn auto
 #define loop while (true)
+#define use using namespace
 
 namespace aglet_impl
 {
@@ -615,6 +616,78 @@ public:
 			_Begin[j] = std::move(tmp);
 		}
 	}
+
+	String trim_start() const
+	{
+		size_t start = 0;
+
+		while (start < _Elems)
+		{
+			const auto& c = _Begin[start];
+			if (c <= 255 && std::isblank(static_cast<unsigned char>(c)))
+			{
+				++start;
+			}
+			else
+			{
+				break;
+			}
+		}
+
+		String ret;
+		for (size_t i = start; i < _Elems; ++i)
+		{
+			ret.push(_Begin[i]);
+		}
+		return ret;
+	}
+
+	String trim_end() const
+	{
+		size_t end = _Elems;
+
+		while (end > 0)
+		{
+			const auto& c = _Begin[end - 1];
+			if (c <= 255 && std::isblank(static_cast<unsigned char>(c)))
+			{
+				--end;
+			}
+			else
+			{
+				break;
+			}
+		}
+
+		String ret;
+		for (size_t i = 0; i < end; ++i)
+		{
+			ret.push(_Begin[i]);
+		}
+		return ret;
+	}
+
+	String trim()
+	{
+		return trim_start().trim_end();
+	}
+
+	bool eq_ignore_ascii_case(str s) const
+	{
+		if (strlen(s) != _Elems) return false;
+		size_t i = 0;
+		for (const char& c : *this)
+		{
+			if (tolower(c) != tolower(s[i])) return false;
+			i++;
+		}
+		return true;
+	}
+
+	bool is_empty() const
+	{
+		return not _Elems;
+	}
 };
 
 template<typename T, typename E>
@@ -675,6 +748,12 @@ public:
 		return Result<V, E>(V{}, _Error, false);
 	}
 
+	T expect(str msg) const
+	{
+		if (is_err()) aglet_impl::__panic(msg);
+		return _Value;
+	}
+
 	template<typename V>
 	Result<V, E> or_else(std::function<Result<V, E>(T)> Fn) const
 	{
@@ -706,6 +785,84 @@ Result<T, E> Err(E e)
 {
 	return Result<T, E>(T{}, e, false);
 }
+
+template<typename T>
+class Option
+{
+	T _Value;
+	bool _IsSome;
+public:
+	Option()
+	{
+		_Value = T{};
+		_IsSome = false;
+	}
+
+	explicit Option(T t, bool o)
+	{
+		_Value = t;
+		_IsSome = o;
+	}
+
+	bool is_some() const
+	{
+		return _IsSome;
+	}
+
+	bool is_none() const
+	{
+		return not _IsSome;
+	}
+
+	Option<const T&> as_ref() const
+	{
+		return _Value;
+	}
+
+	Option<T&> as_ref_mut()
+	{
+		return _Value;
+	}
+
+	T expect(str msg) const
+	{
+		if (is_none()) aglet_impl::__panic(msg);
+		return _Value;
+	}
+
+	bool operator==(Option<T> Other)
+	{
+		return (Other._IsSome == this->_IsSome) and
+			((Other._Value == this->_Value) and _IsSome);
+	}
+
+	T unwrap() const
+	{
+		if (is_none())
+		{
+			panic("unwrap called on a None");
+		}
+		return _Value;
+	}
+
+	T unwrap_or(T _Extra) const
+	{
+		if (is_none())
+		{
+			return _Extra;
+		}
+		return _Value;
+	}
+};
+
+template<typename T>
+Option<T> Some(T t)
+{
+	return Option(t, true);
+}
+
+template<typename T>
+constexpr Option<T> None = Option(T{}, false);
 
 namespace aglet_impl
 {
@@ -1007,6 +1164,49 @@ namespace aglet_impl
 	{
 		__print(fmt, std::forward<Ts>(args)...);
 		__raw_print("\n");
+	}
+}
+
+#undef stdout
+#undef stdin
+
+namespace std
+{
+	namespace io
+	{
+		using Error = Option<i32>;
+
+		class Stdout
+		{
+		public:
+			Result<u8, Error> flush()
+			{
+				auto r = fflush(__acrt_iob_func(1));
+				return (not r) ? Ok<u8, Error>(0) : Err<u8, Error>(Some(r));
+			}
+		};
+
+		class Stdin
+		{
+		public:
+			Result<usize, Error> read_line(String& buf)
+			{
+				try
+				{
+					std::string tmp;
+					getline(std::cin, tmp);
+					buf = buf.from(tmp.c_str());
+					return Ok<usize, Error>(buf.len());
+				}
+				catch (...)
+				{
+					return Err<usize, Error>(Some(-1));
+				}
+			}
+		};
+
+		Stdout stdout();
+		Stdin stdin();
 	}
 }
 

@@ -131,6 +131,9 @@
   <ItemGroup>
     <ClInclude Include="lib\aglet.h" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="file.rs" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

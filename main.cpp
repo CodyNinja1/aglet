@@ -1,22 +1,32 @@
 #include "lib/aglet.h"
+use std;
 
 fn main() -> u32
 {
-	let good_result = Ok<i32, i32>(10);
-	let bad_result = Err<i32, i32>(10);
+	loop
+	{
+		print("> ");
+		io::stdout().flush().expect("Failed to flush stdout");
 
-	let good_result2 = good_result.map([](i32 a) { return a + 1; });
-	let bad_result2 = bad_result.map_err([](i32 a) { return a - 1; });
+		let_mut input = String::New();
+		if (io::stdin().read_line(input).is_err())
+		{
+			println("Error reading input. Please try again.");
+			continue;
+		}
 
-	println("{}", good_result2 == Ok<i32, i32>(11));
-	println("{}", bad_result2 == Err<i32, i32>(9));
+		let trimmed = input.trim();
+		if (trimmed.eq_ignore_ascii_case("quit") || trimmed.eq_ignore_ascii_case("exit"))
+		{
+			println("Goodbye!");
+			break;
+		}
 
-	let good_result3 = good_result2.and_then<bool>([](i32 a) { return Ok<bool, i32>(a == 11); });
-	println("{}", good_result3 == Ok<bool, i32>(true));
+		if (trimmed.is_empty())
+		{
+			continue;
+		}
 
-	let bad_result3 = bad_result2.or_else<i32>([](i32 a) { return Ok<i32, i32>(a + 20); });
-	println("{}", bad_result3 == Ok<i32, i32>(29));
-
-	let final_awesome_result = good_result.unwrap();
-	println("{}", final_awesome_result);
+		println("{}", trimmed);
+	}
 }

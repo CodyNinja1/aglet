@@ -1,5 +1,5 @@
 # aglet
-when like rust but want c++ (wip)
+when like rust but want c++ (wip, windows only, visual studio)
 
 ## example
 ```cpp

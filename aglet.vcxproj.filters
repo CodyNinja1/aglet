@@ -26,8 +26,5 @@
     <ClInclude Include="lib\aglet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="extern\int128.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
   </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@
 #include <initializer_list>
 #include <stdlib.h>
 #include <string>
+#include <functional>
 
 #define AGLET_STRINGIFY(v) #v
 #define AGLET_TOSTRING(v) AGLET_STRINGIFY(v)
@@ -33,6 +34,7 @@ using str = const char* const;
 #define let_mut auto
 #define mut mutable
 #define fn auto
+#define loop while (true)
 
 namespace aglet_impl
 {
@@ -615,10 +617,100 @@ public:
 	}
 };
 
+template<typename T, typename E>
+class Result
+{
+	T _Value;
+	E _Error;
+	bool _IsOk;
+public:
+	explicit Result(T t, E e, bool o)
+	{
+		_Value = t;
+		_Error = e;
+		_IsOk = o;
+	}
+	bool is_ok() const
+	{
+		return _IsOk;
+	}
+
+	bool is_err() const
+	{
+		return not _IsOk;
+	}
+
+	bool operator==(Result<T, E> Other)
+	{
+		return (Other._IsOk == this->_IsOk) and 
+			   ((Other._Value == this->_Value) and _IsOk) or 
+			   ((Other._Error == this->_Error) and not _IsOk);
+	}
+
+	Result<T, E> map(std::function<T(T)> Fn) const
+	{
+		if (is_ok())
+		{
+			return Result<T, E>(Fn(_Value), _Error, true);
+		}
+		return *this;
+	}
+
+	Result<T, E> map_err(std::function<E(E)> Fn) const
+	{
+		if (is_err())
+		{
+			return Result<T, E>(_Value, Fn(_Error), false);
+		}
+		return *this;
+	}
+
+	template<typename V>
+	Result<V, E> and_then(std::function<Result<V, E>(T)> Fn) const
+	{
+		if (is_ok())
+		{
+			return Fn(_Value);
+		}
+		return Result<V, E>(V{}, _Error, false);
+	}
+
+	template<typename V>
+	Result<V, E> or_else(std::function<Result<V, E>(T)> Fn) const
+	{
+		if (is_err())
+		{
+			return Fn(_Error);
+		}
+		return Result<V, E>(V{}, _Error, true);
+	}
+
+	T unwrap() const
+	{
+		if (is_err())
+		{
+			panic("unwrap called on an Err");
+		}
+		return _Value;
+	}
+};
+
+template<typename T, typename E>
+Result<T, E> Ok(T t)
+{
+	return Result<T, E>(t, E{}, true);
+}
+
+template<typename T, typename E>
+Result<T, E> Err(E e)
+{
+	return Result<T, E>(T{}, e, false);
+}
+
 namespace aglet_impl
 {
 	template<typename T>
-	constexpr bool is_aglet_arithmetic = std::is_integral_v<T> or std::is_same_v<T, u128> or std::is_same_v<T, i128>;
+	constexpr bool is_aglet_arithmetic = std::is_integral_v<T> or std::is_same_v<T, u128> or std::is_same_v<T, i128> and not std::is_same_v<T, bool>;
 
 	template<typename T>
 	concept aglet_arithmetic = is_aglet_arithmetic<T>;
@@ -626,15 +718,17 @@ namespace aglet_impl
 	template<typename T>
 	struct __tostring_impl;
 
-	inline void __append_cstr(__internal_str& out, const char* begin, const char* end)
+	static void __append_cstr(__internal_str& out, const char* begin, const char* end = nullptr)
 	{
-		for (const char* p = begin; p != end; ++p)
+		if (!begin) return;
+		const char* stop = end ? end : (begin + strlen(begin));
+		for (const char* p = begin; p != stop; ++p)
 		{
 			out.push(static_cast<u32>(static_cast<unsigned char>(*p)));
 		}
 	}
 
-	inline void __append_str(__internal_str& out, String str)
+	static void __append_str(__internal_str& out, String str)
 	{
 		for (const auto& c : str)
 		{
@@ -701,6 +795,17 @@ namespace aglet_impl
 		{
 			__internal_str ret;
 			__append_str(ret, v);
+			return ret;
+		}
+	};
+
+	template<>
+	struct __tostring_impl<bool>
+	{
+		static __internal_str __tostring(const bool& v)
+		{
+			__internal_str ret;
+			__append_cstr(ret, v ? "true" : "false");
 			return ret;
 		}
 	};

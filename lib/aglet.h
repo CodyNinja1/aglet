@@ -40,7 +40,7 @@ namespace aglet_impl
 	void __panic(const char* c);
 }
 
-// Standalone internal string buffer (decoupled from Vec<u32>)
+// Standalone internal string buffer
 class __internal_str
 {
 private:
@@ -379,265 +379,6 @@ public:
 	}
 };
 
-namespace aglet_impl
-{
-	template<typename T>
-	constexpr bool is_aglet_arithmetic = std::is_integral_v<T> or std::is_same_v<T, u128> or std::is_same_v<T, i128>;
-
-	template<typename T>
-	concept aglet_arithmetic = is_aglet_arithmetic<T>;
-
-	template<typename T>
-	struct __tostring_impl;
-
-	template<aglet_arithmetic T>
-	struct __tostring_impl<T>
-	{
-		static __internal_str __tostring(const T& v)
-		{
-			__internal_str ret = __internal_str::New();
-
-			if (v == 0)
-			{
-				ret.push('0');
-				return ret;
-			}
-
-			T cv = v;
-			while (cv)
-			{
-				u8 d = static_cast<u8>(cv % 10);
-				ret.push(static_cast<u32>(d + '0'));
-				cv /= 10;
-			}
-
-			ret.reverse();
-			return ret;
-		}
-	};
-
-	template<std::floating_point U>
-	struct __tostring_impl<U>
-	{
-		static __internal_str __tostring(const U& v)
-		{
-			__internal_str ret = __internal_str::New();
-
-			std::string cs = std::to_string(v);
-			for (const auto& c : cs)
-			{
-				ret.push(static_cast<u32>(static_cast<unsigned char>(c)));
-			}
-
-			return ret;
-		}
-	};
-
-	template<>
-	struct __tostring_impl<__internal_str>
-	{
-		static __internal_str __tostring(const __internal_str& v)
-		{
-			return v;
-		}
-	};
-
-	template<typename V>
-	struct __tostring_impl<Vec<V>>
-	{
-		static __internal_str __tostring(const Vec<V>& v)
-		{
-			__internal_str ret = __internal_str::New();
-
-			ret.push('{');
-			ret.push(' ');
-
-			const size_t n = v.len();
-			size_t i = 0;
-			for (const auto& e : v)
-			{
-				auto str = __tostring_impl<std::remove_cvref_t<decltype(e)>>::__tostring(e);
-				ret.append(str);
-				if (n > 0 && i + 1 < n)
-				{
-					ret.push(',');
-					ret.push(' ');
-				}
-				++i;
-			}
-
-			ret.push(' ');
-			ret.push('}');
-
-			return ret;
-		}
-	};
-
-	template <typename T>
-	using arg_key_t = std::remove_cvref_t<T>;
-
-	inline void __append_cstr(__internal_str& out, const char* begin, const char* end) 
-	{
-		for (const char* p = begin; p != end; ++p) 
-		{
-			out.push(static_cast<u32>(static_cast<unsigned char>(*p)));
-		}
-	}
-
-	template <typename T>
-	__internal_str __format_one(const T& val) 
-	{
-		return __tostring_impl<arg_key_t<T>>::__tostring(val);
-	}
-
-	template <typename Tuple, std::size_t... Is>
-	bool __emit_arg_at(std::size_t target_idx, const Tuple& args_tuple, __internal_str& out, std::index_sequence<Is...>) 
-	{
-		bool found = false;
-		(void)
-			((
-				Is == target_idx ? 
-				(out.__AppendNoClear(__format_one(std::get<Is>(args_tuple))), found = true, true) :
-				false
-			) || ...);
-		return found;
-	}
-
-	// const-maxxing
-	inline constexpr const char* const __strchr(const char* const str, char ch)
-	{
-		if (!str) 
-		{
-			return nullptr;
-		}
-
-		for (const char* p = str; *p != '\0'; ++p) 
-		{
-			if (*p == ch) 
-			{
-				return p;
-			}
-		}
-
-		if (ch == '\0') 
-		{
-			for (const char* p = str; ; ++p)
-			{
-				if (*p == '\0') 
-				{
-					return p;
-				}
-			}
-		}
-
-		return nullptr;
-	}
-
-	void __raw_print(const char* c);
-	void __raw_print(const __internal_str& s);
-	void __panic(const char* c);
-	void __panic(const __internal_str& s);
-
-	template <typename... Ts>
-	void __print(const char* const fmt, Ts&&... args) {
-		if (!fmt)
-		{
-			panic("null format string passed to __print");
-			return;
-		}
-
-		if (__strchr(fmt, '{') == nullptr && __strchr(fmt, '}') == nullptr)
-		{
-			if constexpr (sizeof...(Ts) > 0)
-			{
-				panic("extra arguments passed to __print with no placeholders");
-				return;
-			}
-			__raw_print(fmt);
-			return;
-		}
-
-		auto args_tuple = std::forward_as_tuple(args...);
-		constexpr std::size_t arg_count = sizeof...(Ts);
-		std::size_t next_arg = 0;
-
-		__internal_str buf = __internal_str::New();
-		const char* lit_start = fmt;
-		const char* p = fmt;
-
-		while (*p != '\0')
-		{
-			if (*p == '{')
-			{
-				__append_cstr(buf, lit_start, p);
-
-				if (*(p + 1) == '{')
-				{
-					buf.push('{');
-					p += 2;
-					lit_start = p;
-					continue;
-				}
-
-				if (*(p + 1) == '}')
-				{
-					if (next_arg >= arg_count)
-					{
-						panic("more '{}' placeholders than arguments in __print");
-						return;
-					}
-					if (!__emit_arg_at(next_arg, args_tuple, buf, std::make_index_sequence<arg_count>{}))
-					{
-						panic("failed to dispatch argument index in __print");
-						return;
-					}
-					++next_arg;
-					p += 2;
-					lit_start = p;
-					continue;
-				}
-
-				panic("malformed '{' in __print format string");
-				return;
-			}
-
-			if (*p == '}')
-			{
-				__append_cstr(buf, lit_start, p);
-
-				if (*(p + 1) == '}')
-				{
-					buf.push('}');
-					p += 2;
-					lit_start = p;
-					continue;
-				}
-
-				panic("unmatched '}' in __print format string");
-				return;
-			}
-
-			++p;
-		}
-
-		__append_cstr(buf, lit_start, p);
-
-		if (next_arg != arg_count)
-		{
-			panic("unused arguments passed to __print");
-			return;
-		}
-
-		__raw_print(buf);
-	}
-
-	template<typename... Ts>
-	void __println(const char* const fmt, Ts&&... args)
-	{
-		__print(fmt, std::forward<Ts>(args)...);
-		__raw_print("\n");
-	}
-}
 
 class String
 {
@@ -873,6 +614,296 @@ public:
 		}
 	}
 };
+
+namespace aglet_impl
+{
+	template<typename T>
+	constexpr bool is_aglet_arithmetic = std::is_integral_v<T> or std::is_same_v<T, u128> or std::is_same_v<T, i128>;
+
+	template<typename T>
+	concept aglet_arithmetic = is_aglet_arithmetic<T>;
+
+	template<typename T>
+	struct __tostring_impl;
+
+	inline void __append_cstr(__internal_str& out, const char* begin, const char* end)
+	{
+		for (const char* p = begin; p != end; ++p)
+		{
+			out.push(static_cast<u32>(static_cast<unsigned char>(*p)));
+		}
+	}
+
+	inline void __append_str(__internal_str& out, String str)
+	{
+		for (const auto& c : str)
+		{
+			out.push(c);
+		}	
+	}
+
+	template<aglet_arithmetic T>
+	struct __tostring_impl<T>
+	{
+		static __internal_str __tostring(const T& v)
+		{
+			__internal_str ret = __internal_str::New();
+
+			if (v == 0)
+			{
+				ret.push('0');
+				return ret;
+			}
+
+			T cv = v;
+			while (cv)
+			{
+				u8 d = static_cast<u8>(cv % 10);
+				ret.push(static_cast<u32>(d + '0'));
+				cv /= 10;
+			}
+
+			ret.reverse();
+			return ret;
+		}
+	};
+
+	template<std::floating_point U>
+	struct __tostring_impl<U>
+	{
+		static __internal_str __tostring(const U& v)
+		{
+			__internal_str ret = __internal_str::New();
+
+			std::string cs = std::to_string(v);
+			for (const auto& c : cs)
+			{
+				ret.push(static_cast<u32>(static_cast<unsigned char>(c)));
+			}
+
+			return ret;
+		}
+	};
+
+	template<>
+	struct __tostring_impl<__internal_str>
+	{
+		static __internal_str __tostring(const __internal_str& v)
+		{
+			return v;
+		}
+	};
+
+	template<>
+	struct __tostring_impl<String>
+	{
+		static __internal_str __tostring(const String& v)
+		{
+			__internal_str ret;
+			__append_str(ret, v);
+			return ret;
+		}
+	};
+
+	template<>
+	struct __tostring_impl<std::remove_cvref_t<str>>
+	{
+		static __internal_str __tostring(const str& v)
+		{
+			__internal_str ret;
+			__append_cstr(ret, v, v + strlen(v));
+			return ret;
+		}
+	};
+
+	template<typename V>
+	struct __tostring_impl<Vec<V>>
+	{
+		static __internal_str __tostring(const Vec<V>& v)
+		{
+			__internal_str ret = __internal_str::New();
+
+			ret.push('{');
+			ret.push(' ');
+
+			const size_t n = v.len();
+			size_t i = 0;
+			for (const auto& e : v)
+			{
+				auto str = __tostring_impl<std::remove_cvref_t<decltype(e)>>::__tostring(e);
+				ret.append(str);
+				if (n > 0 && i + 1 < n)
+				{
+					ret.push(',');
+					ret.push(' ');
+				}
+				++i;
+			}
+
+			ret.push(' ');
+			ret.push('}');
+
+			return ret;
+		}
+	};
+
+	template <typename T>
+	using arg_key_t = std::remove_cvref_t<T>;
+
+	template <typename T>
+	__internal_str __format_one(const T& val) 
+	{
+		return __tostring_impl<arg_key_t<T>>::__tostring(val);
+	}
+
+	template <typename Tuple, std::size_t... Is>
+	bool __emit_arg_at(std::size_t target_idx, const Tuple& args_tuple, __internal_str& out, std::index_sequence<Is...>) 
+	{
+		bool found = false;
+		(void)
+			((
+				Is == target_idx ? 
+				(out.__AppendNoClear(__format_one(std::get<Is>(args_tuple))), found = true, true) :
+				false
+			) || ...);
+		return found;
+	}
+
+	// const-maxxing
+	inline constexpr const char* const __strchr(const char* const str, char ch)
+	{
+		if (!str) 
+		{
+			return nullptr;
+		}
+
+		for (const char* p = str; *p != '\0'; ++p) 
+		{
+			if (*p == ch) 
+			{
+				return p;
+			}
+		}
+
+		if (ch == '\0') 
+		{
+			for (const char* p = str; ; ++p)
+			{
+				if (*p == '\0') 
+				{
+					return p;
+				}
+			}
+		}
+
+		return nullptr;
+	}
+
+	void __raw_print(const char* c);
+	void __raw_print(const __internal_str& s);
+	void __panic(const char* c);
+	void __panic(const __internal_str& s);
+
+	template <typename... Ts>
+	void __print(const char* const fmt, Ts&&... args) {
+		if (!fmt)
+		{
+			panic("null format string passed to __print");
+			return;
+		}
+
+		if (__strchr(fmt, '{') == nullptr && __strchr(fmt, '}') == nullptr)
+		{
+			if constexpr (sizeof...(Ts) > 0)
+			{
+				panic("extra arguments passed to __print with no placeholders");
+				return;
+			}
+			__raw_print(fmt);
+			return;
+		}
+
+		auto args_tuple = std::forward_as_tuple(args...);
+		constexpr std::size_t arg_count = sizeof...(Ts);
+		std::size_t next_arg = 0;
+
+		__internal_str buf = __internal_str::New();
+		const char* lit_start = fmt;
+		const char* p = fmt;
+
+		while (*p != '\0')
+		{
+			if (*p == '{')
+			{
+				__append_cstr(buf, lit_start, p);
+
+				if (*(p + 1) == '{')
+				{
+					buf.push('{');
+					p += 2;
+					lit_start = p;
+					continue;
+				}
+
+				if (*(p + 1) == '}')
+				{
+					if (next_arg >= arg_count)
+					{
+						panic("more '{}' placeholders than arguments in __print");
+						return;
+					}
+					if (!__emit_arg_at(next_arg, args_tuple, buf, std::make_index_sequence<arg_count>{}))
+					{
+						panic("failed to dispatch argument index in __print");
+						return;
+					}
+					++next_arg;
+					p += 2;
+					lit_start = p;
+					continue;
+				}
+
+				panic("malformed '{' in __print format string");
+				return;
+			}
+
+			if (*p == '}')
+			{
+				__append_cstr(buf, lit_start, p);
+
+				if (*(p + 1) == '}')
+				{
+					buf.push('}');
+					p += 2;
+					lit_start = p;
+					continue;
+				}
+
+				panic("unmatched '}' in __print format string");
+				return;
+			}
+
+			++p;
+		}
+
+		__append_cstr(buf, lit_start, p);
+
+		if (next_arg != arg_count)
+		{
+			panic("unused arguments passed to __print");
+			return;
+		}
+
+		__raw_print(buf);
+	}
+
+	template<typename... Ts>
+	void __println(const char* const fmt, Ts&&... args)
+	{
+		__print(fmt, std::forward<Ts>(args)...);
+		__raw_print("\n");
+	}
+}
 
 #pragma warning(push)
 #pragma warning(disable : 4455)

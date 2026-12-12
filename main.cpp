@@ -64,7 +64,7 @@ fn evaluate(str expr) -> Result<f64, String>
 	}
 	let right = right_parsed.unwrap();
 
-	if (not left.is_finite() or not right.is_finite())
+	if (not left.is_finite() || !right.is_finite())
 	{
 		return Err<f64, String>("Numbers must be finite."to_string);
 	}
@@ -85,7 +85,7 @@ fn evaluate(str expr) -> Result<f64, String>
 
 fn format_number(f64 value) -> String
 {
-	if (value.fract() == 0.0 and value.abs() < 1e15)
+	if (value.fract() == 0.0 && value.abs() < 1e15)
 	{
 		return format("{:.0}", value);
 	}

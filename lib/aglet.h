@@ -357,7 +357,7 @@ namespace aglet_impl
 
 		fwv<T> fract()
 		{
-			return _Value - floorl(_Value);
+			return _Value - std::trunc(_Value);
 		}
 
 		fwv<T> abs()

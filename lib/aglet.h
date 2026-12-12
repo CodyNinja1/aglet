@@ -1169,6 +1169,21 @@ inline String str::to_string() const
 	return String(*this);
 }
 
+namespace aglet_impl
+{
+	template<typename T>
+	struct __ok
+	{
+		T _Value;
+	};
+
+	template<typename E>
+	struct __err
+	{
+		E _Error;
+	};
+}
+
 template<typename T, typename E>
 class Result
 {
@@ -1182,6 +1197,14 @@ public:
 		_Error = e;
 		_IsOk = o;
 	}
+
+	template<typename U>
+		requires std::is_convertible_v<U, T>
+	Result(aglet_impl::__ok<U> ok) : Result(T(std::move(ok._Value)), E{}, true) {}
+
+	template<typename F>
+		requires std::is_convertible_v<F, E>
+	Result(aglet_impl::__err<F> err) : Result(T{}, E(std::move(err._Error)), false) {}
 	bool is_ok() const
 	{
 		return _IsOk;
@@ -1272,6 +1295,18 @@ template<typename T, typename E>
 Result<T, E> Err(E e)
 {
 	return Result<T, E>(T{}, e, false);
+}
+
+template<typename T>
+aglet_impl::__ok<T> Ok(T t)
+{
+	return { std::move(t) };
+}
+
+template<typename E>
+aglet_impl::__err<E> Err(E e)
+{
+	return { std::move(e) };
 }
 
 template<typename T>
@@ -1639,26 +1674,26 @@ Result<T, ParseError> str::parse() const
 		R value{};
 		if (aglet_impl::__parse_int(*this, value, kind))
 		{
-			return Ok<T, ParseError>(T(value));
+			return Ok(T(value));
 		}
-		return Err<T, ParseError>(ParseError(kind, aglet_impl::__int_error_message(kind)));
+		return Err(ParseError(kind, aglet_impl::__int_error_message(kind)));
 	}
 	else if constexpr (aglet_impl::is_fwv_v<T> or std::is_floating_point_v<T>)
 	{
 		R value{};
 		if (aglet_impl::__parse_float(*this, value, kind))
 		{
-			return Ok<T, ParseError>(T(value));
+			return Ok(T(value));
 		}
-		return Err<T, ParseError>(ParseError(kind, kind == ParseErrorKind::Empty
+		return Err(ParseError(kind, kind == ParseErrorKind::Empty
 			? "cannot parse float from empty string"
 			: "invalid float literal"));
 	}
 	else if constexpr (std::is_same_v<T, bool>)
 	{
-		if (*this == "true") return Ok<T, ParseError>(true);
-		if (*this == "false") return Ok<T, ParseError>(false);
-		return Err<T, ParseError>(ParseError(ParseErrorKind::Invalid, "provided string was not `true` or `false`"));
+		if (*this == "true") return Ok(true);
+		if (*this == "false") return Ok(false);
+		return Err(ParseError(ParseErrorKind::Invalid, "provided string was not `true` or `false`"));
 	}
 	else
 	{
@@ -1898,7 +1933,11 @@ namespace std
 			Result<u8, Error> flush()
 			{
 				auto r = fflush(__acrt_iob_func(1));
-				return (not r) ? Ok<u8, Error>(0) : Err<u8, Error>(Some<i32>(r));
+				if (r)
+				{
+					return Err(Some<i32>(r));
+				}
+				return Ok(0);
 			}
 		};
 
@@ -1912,11 +1951,11 @@ namespace std
 					std::string tmp;
 					getline(std::cin, tmp);
 					buf = buf.from(tmp.c_str());
-					return Ok<usize, Error>(buf.len());
+					return Ok(buf.len());
 				}
 				catch (...)
 				{
-					return Err<usize, Error>(Some<i32>(-1));
+					return Err(Some<i32>(-1));
 				}
 			}
 		};

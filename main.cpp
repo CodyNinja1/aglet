@@ -47,40 +47,40 @@ fn evaluate(str expr) -> Result<f64, String>
 	let parts = expr.split_whitespace().collect();
 	if (parts.len() != 3)
 	{
-		return Err<f64, String>("Use the format: <number> <+|-|*|/> <number> (e.g., 8 * 4)"to_string);
+		return Err("Use the format: <number> <+|-|*|/> <number> (e.g., 8 * 4)"to_string);
 	}
 
 	let left_parsed = parts[0].parse<f64>();
 	if (left_parsed.is_err())
 	{
-		return Err<f64, String>(format("Invalid number: '{}'", parts[0]));
+		return Err(format("Invalid number: '{}'", parts[0]));
 	}
 	let left = left_parsed.unwrap();
 	let op = parts[1];
 	let right_parsed = parts[2].parse<f64>();
 	if (right_parsed.is_err())
 	{
-		return Err<f64, String>(format("Invalid number: '{}'", parts[2]));
+		return Err(format("Invalid number: '{}'", parts[2]));
 	}
 	let right = right_parsed.unwrap();
 
 	if (not left.is_finite() || !right.is_finite())
 	{
-		return Err<f64, String>("Numbers must be finite."to_string);
+		return Err("Numbers must be finite."to_string);
 	}
 
-	if (op == "+") return Ok<f64, String>(left + right);
-	if (op == "-") return Ok<f64, String>(left - right);
-	if (op == "*") return Ok<f64, String>(left * right);
+	if (op == "+") return Ok(left + right);
+	if (op == "-") return Ok(left - right);
+	if (op == "*") return Ok(left * right);
 	if (op == "/")
 	{
 		if (right == 0.0)
 		{
-			return Err<f64, String>("Cannot divide by zero."to_string);
+			return Err("Cannot divide by zero."to_string);
 		}
-		return Ok<f64, String>(left / right);
+		return Ok(left / right);
 	}
-	return Err<f64, String>(format("Unsupported operator: '{}'. Use +, -, *, or /.", op));
+	return Err(format("Unsupported operator: '{}'. Use +, -, *, or /.", op));
 }
 
 fn format_number(f64 value) -> String

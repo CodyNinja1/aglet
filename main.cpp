@@ -33,11 +33,11 @@ fn main() -> int
 		let result = evaluate(trimmed);
 		if (result.is_ok())
 		{
-			println("= {}\n", format_number(result.unwrap()));
+			println("= {}", format_number(result.unwrap()));
 		}
 		else
 		{
-			println("Error: {}\n", result.unwrap_err());
+			println("Error: {}", result.unwrap_err());
 		}
 	}
 }

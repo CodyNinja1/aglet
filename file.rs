@@ -22,8 +22,8 @@ fn main() {
         }
 
         match evaluate(trimmed) {
-            Ok(result) => println!("= {}\n", format_number(result)),
-            Err(err) => println!("Error: {}\n", err),
+            Ok(result) => println!("= {}", format_number(result)),
+            Err(err) => println!("Error: {}", err),
         }
     }
 }

@@ -3,23 +3,16 @@
 
 namespace aglet_impl
 {
-	void __raw_print(const char* c)
+	void __raw_print(std::string_view s)
 	{
-		fwrite(c, sizeof(const char), strlen(c), __acrt_iob_func(1));
+		fwrite(s.data(), sizeof(char), s.size(), __acrt_iob_func(1));
 	}
 
-	void __raw_print(const __internal_str& s)
+	void __panic(std::string_view msg)
 	{
-		for (const auto& c : s)
-		{
-			putchar(c);
-		}
-	}
-
-	void __panic(const char* c)
-	{
-		__raw_print(c);
+		__raw_print(msg);
 		__raw_print("\n");
+		fflush(__acrt_iob_func(1));
 		abort();
 	}
 }
@@ -38,4 +31,10 @@ namespace std
 			return Stdin();
 		}
 	}
+}
+
+template<>
+Option<void> Some<void>()
+{
+	return Option<void>(true);
 }
